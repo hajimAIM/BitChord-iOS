@@ -297,4 +297,68 @@ final class TrackMatcherTests: XCTestCase {
         XCTAssertTrue(SourceResolver.sameRecordingAs(jioSaavnCandidate, catalogue.durationSec))
         XCTAssertTrue(TrackMatcher.withinSeconds(song("Sao Paulo", "The Weeknd, Anitta", "5:02"), catalogue, 2))
     }
+
+    // MARK: Titles outside the Latin alphabet
+    //
+    // The matcher used to keep only `a–z0–9`, so every Japanese, Korean, Chinese, Cyrillic …
+    // character was erased. A title written entirely in them became an empty query and no source
+    // was ever asked — the track stayed on YouTube with nothing in the log to say why.
+
+    func testSearchesForATitleWrittenOnlyInJapanese() {
+        XCTAssertEqual(TrackMatcher.queries(TrackMatcher.Target("ただ君に晴れ", "ヨルシカ")), ["ただ君に晴れ ヨルシカ", "ただ君に晴れ"])
+        XCTAssertEqual(TrackMatcher.queries(TrackMatcher.Target("茜", "Yorushika")), ["茜 yorushika", "茜"])
+    }
+
+    func testSearchesForTitlesInOtherScripts() {
+        XCTAssertEqual(TrackMatcher.queries(TrackMatcher.Target("밤양갱", "BIBI")).first, "밤양갱 bibi")
+        XCTAssertFalse(TrackMatcher.queries(TrackMatcher.Target("Кукла колдуна", "Король и Шут")).isEmpty)
+    }
+
+    func testMatchesAJapaneseTitleToTheSameRecording() {
+        XCTAssertTrue(matches(song("ただ君に晴れ", "ヨルシカ", "3:18"), "ただ君に晴れ", "ヨルシカ", 198))
+    }
+
+    /// Both used to reduce to an empty core; now they are told apart.
+    func testRefusesADifferentJapaneseTitle() {
+        XCTAssertFalse(matches(song("春泥棒", "ヨルシカ", "3:18"), "ただ君に晴れ", "ヨルシカ", 198))
+    }
+
+    /// Before, both credits read as empty and so could not disagree.
+    func testRefusesACoverByADifferentJapaneseArtist() {
+        XCTAssertFalse(matches(song("Lemon", "あいみょん", "4:10"), "Lemon", "米津玄師", 256))
+    }
+
+    /// "米津玄師" and "Kenshi Yonezu" are one person; no comparison of letters can see that, so it
+    /// must not veto — exactly as before CJK was kept.
+    func testACreditInAnotherScriptIsNotADifferentArtist() {
+        XCTAssertTrue(matches(song("Lemon", "Kenshi Yonezu", "4:16"), "Lemon", "米津玄師", 256))
+    }
+
+    func testATitlePrintedInTwoScriptsAsksForEachHalf() {
+        let queries = TrackMatcher.queries(TrackMatcher.Target("又三郎 - Matasaburo", "Yorushika"))
+        XCTAssertTrue(queries.contains("matasaburo"), "the romaji half on its own: \(queries)")
+        XCTAssertTrue(queries.contains("又三郎"), "the kanji half on its own: \(queries)")
+    }
+
+    func testATitlePrintedInTwoScriptsMatchesEitherHalf() {
+        XCTAssertTrue(matches(song("Matasaburo", "Yorushika", "3:49"), "又三郎 - Matasaburo", "Yorushika", 229), "filed in romaji")
+        XCTAssertTrue(matches(song("又三郎", "ヨルシカ", "3:49"), "又三郎 - Matasaburo", "Yorushika", 229), "filed in kanji")
+        XCTAssertFalse(matches(song("春泥棒", "Yorushika", "3:49"), "又三郎 - Matasaburo", "Yorushika", 229), "a different song")
+    }
+
+    /// Both halves are Latin: an ordinary aside, not a transliteration pair.
+    func testADashedVersionNoteIsNotTreatedAsASecondScript() {
+        let queries = TrackMatcher.queries(TrackMatcher.Target("Bohemian Rhapsody - Live", "Queen"))
+        XCTAssertEqual(queries.count, 2, "no extra half-title queries: \(queries)")
+        XCTAssertFalse(queries.contains("live"), "\(queries)")
+    }
+
+    func testAccentsAndFullWidthLettersFoldToPlainLatin() {
+        XCTAssertTrue(matches(song("Cafe Del Mar", "Energy 52", "5:00"), "Café del Mar", "Energy 52", 300))
+        XCTAssertTrue(matches(song("紅蓮華", "LiSA", "3:59"), "紅蓮華", "ＬｉＳＡ", 239))
+    }
+
+    func testAnIdeographicSpaceSeparatesWords() {
+        XCTAssertEqual(TrackMatcher.queries(TrackMatcher.Target("ヨルシカ　又三郎", "")), ["ヨルシカ 又三郎"])
+    }
 }
