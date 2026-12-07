@@ -84,7 +84,10 @@ let package = Package(
     // every other module stays dependency-free.
     dependencies: [
         .package(url: "https://github.com/amosavian/AMSMB2.git", from: "4.0.0"),
-        .package(url: "https://github.com/microsoft/onnxruntime-swift-package-manager", exact: "1.24.2"),
+        // microsoft/onnxruntime-swift-package-manager and download.onnxruntime.ai went offline in
+        // November 2026. This mirror's commit is Microsoft's 1.24.2 (b7fb7f7) plus one commit that
+        // only moves the binary URLs; the checksums are Microsoft's, so SwiftPM refuses any other bytes.
+        .package(url: "https://github.com/GuLP-AAC/onnxruntime-swift-package-manager", revision: "afba65bf3a3140b62434d03cb60c48d3901f774f"),
     ],
     targets: modules.map { module in
         .target(name: module.name, dependencies: module.dependencies, resources: moduleResources[module.name])
